@@ -23,6 +23,9 @@ VELOCITY_PLOT_OUTPUT = Path("vertical_velocity_plot.html")
 PARK_OVERLAY_OUTPUT = Path("park_pressure_overlay.html")
 VELOCITY_OVERLAY_OUTPUT = Path("vertical_velocity_overlay.html")
 MISSION_JSON_OUTPUT = Path("mission.json")
+# These connection commands are needed while parsing mission files but should
+# not be exposed in JSON files published through the webpage.
+HIDDEN_MISSION_FIELDS = {"AtDialCmd", "AltDialCmd"}
 # Set True to skip log parsing and generate only mission.json.
 MISSION_ONLY = False
 
@@ -142,6 +145,19 @@ def scalar_value(value: str) -> object:
         return value
 
 
+def remove_hidden_mission_fields(value: object) -> object:
+    """Remove fields that must not be published in webpage mission JSON."""
+    if isinstance(value, dict):
+        return {
+            key: remove_hidden_mission_fields(item)
+            for key, item in value.items()
+            if key not in HIDDEN_MISSION_FIELDS
+        }
+    if isinstance(value, list):
+        return [remove_hidden_mission_fields(item) for item in value]
+    return value
+
+
 def parse_mission_file(path: Path) -> dict[str, object]:
     """Convert a JSON, JSON-lines, or key/value .msg file into JSON data."""
     text = path.read_text(encoding="utf-8-sig", errors="replace")
@@ -184,7 +200,7 @@ def parse_mission_file(path: Path) -> dict[str, object]:
         "source_file": str(path),
         "source_modified_utc": datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc).isoformat(),
         "generated_utc": datetime.now(timezone.utc).isoformat(),
-        "mission": contents,
+        "mission": remove_hidden_mission_fields(contents),
     }
 
 
